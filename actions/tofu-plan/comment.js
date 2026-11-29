@@ -5,6 +5,11 @@ module.exports = async ({ github, context }) => {
   const { owner, repo } = context.repo;
   const path = process.env.PLAN_OUTPUT_FILE;
   let planOutput = fs.existsSync(path) ? fs.readFileSync(path, 'utf8') : 'No plan output found.';
+  // The action saves the plan only to read its check results. The jobs
+  // apply after a merge, with a new plan, so OpenTofu's note on how to apply
+  // the saved one would mislead.
+  planOutput = planOutput.replace(/\n*─+\n+Saved the plan to:[\s\S]*$/, '\n');
+  const failedChecks = readFailedChecks();
   const summaryMatch = planOutput.match(/^(Plan: .*|No changes\..*)$/m);
   const maxLen = 60000;
   if (planOutput.length > maxLen) {
@@ -19,6 +24,9 @@ module.exports = async ({ github, context }) => {
   ];
   if (summaryMatch) {
     lines.push(`**Summary:** ${summaryMatch[0]}`);
+  }
+  if (failedChecks) {
+    lines.push('', '**Failed checks:**', failedChecks, '');
   }
   lines.push(
     `**Commit:** ${sha.slice(0, 7)}`,
@@ -49,3 +57,9 @@ module.exports = async ({ github, context }) => {
     await github.rest.issues.createComment({ owner, repo, issue_number: context.issue.number, body });
   }
 };
+
+// The Markdown list report-checks.sh wrote, or '' when no check failed.
+function readFailedChecks() {
+  const path = process.env.CHECKS_FILE;
+  return path && fs.existsSync(path) ? fs.readFileSync(path, 'utf8').trim() : '';
+}

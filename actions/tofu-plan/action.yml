@@ -3,7 +3,8 @@ description: >-
   Plans a management plane's OpenTofu and, on a pull request, posts the plan
   as a comment. A plan replaces the previous plan's comment until an apply is
   posted after it, so the thread keeps the order: plan, apply, plan. A failed
-  plan fails the step after it has been posted.
+  plan fails the step after it has been posted. Each failed check block gets a
+  warning annotation and a line at the top of the comment.
 inputs:
   working_directory:
     description: "The OpenTofu root module"
@@ -19,6 +20,13 @@ inputs:
       memory however many hosts the repository has.
     required: false
     default: "4"
+  fail_on_failed_checks:
+    description: >-
+      "true" fails the step when a check block failed, after the plan has been
+      posted. With "false", a failed check only adds a warning annotation and
+      a line at the top of the comment.
+    required: false
+    default: "false"
 
 runs:
   using: "composite"
@@ -29,6 +37,9 @@ runs:
       env:
         WORKING_DIRECTORY: ${{ inputs.working_directory }}
 
+    # The plan is saved only so that the next step can read its check
+    # results. It holds the plan's values, secrets included, and stays in
+    # RUNNER_TEMP, which the runner empties after the job.
     - name: OpenTofu plan
       id: plan
       shell: bash
@@ -38,8 +49,17 @@ runs:
         PARALLELISM: ${{ inputs.parallelism }}
       run: |
         set +e -o pipefail
-        tofu -chdir="$WORKING_DIRECTORY" plan -no-color -input=false -parallelism="$PARALLELISM" 2>&1 | tee "$RUNNER_TEMP/tofu-plan.txt"
+        tofu -chdir="$WORKING_DIRECTORY" plan -no-color -input=false -parallelism="$PARALLELISM" -out="$RUNNER_TEMP/tofu.plan" 2>&1 | tee "$RUNNER_TEMP/tofu-plan.txt"
         echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+
+    # A failed check block is only a warning in the plan, and easy to miss.
+    - name: Report failed checks
+      id: checks
+      if: steps.plan.outputs.exit_code == '0'
+      shell: bash
+      env:
+        WORKING_DIRECTORY: ${{ inputs.working_directory }}
+      run: '"$GITHUB_ACTION_PATH/../lib/report-checks.sh" "$WORKING_DIRECTORY" "$RUNNER_TEMP/tofu.plan"'
 
     - name: Post the plan to the pull request
       if: github.event_name == 'pull_request'
@@ -47,6 +67,7 @@ runs:
       env:
         PLAN_EXIT_CODE: ${{ steps.plan.outputs.exit_code }}
         PLAN_OUTPUT_FILE: ${{ runner.temp }}/tofu-plan.txt
+        CHECKS_FILE: ${{ runner.temp }}/tofu-checks.md
         COMMENT_SCRIPT: ${{ github.action_path }}/comment.js
       with:
         script: await require(process.env.COMMENT_SCRIPT)({ github, context });
@@ -56,4 +77,13 @@ runs:
       shell: bash
       run: |
         echo "::error::OpenTofu plan failed; see the log above or the pull request comment."
+        exit 1
+
+    - name: Fail if a check failed
+      if: inputs.fail_on_failed_checks == 'true' && steps.checks.outputs.failed != '' && steps.checks.outputs.failed != '0'
+      shell: bash
+      env:
+        FAILED: ${{ steps.checks.outputs.failed }}
+      run: |
+        echo "::error::OpenTofu check blocks failed: $FAILED. See the warnings above or the pull request comment."
         exit 1
