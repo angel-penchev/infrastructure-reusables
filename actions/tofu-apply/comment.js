@@ -34,6 +34,7 @@ module.exports = async ({ github, context, core }) => {
 
   const path = process.env.APPLY_OUTPUT_FILE;
   let output = fs.existsSync(path) ? fs.readFileSync(path, 'utf8') : 'No apply output found.';
+  const failedChecks = readFailedChecks();
   const summaryMatch = output.match(/^(Apply complete!.*|No changes\..*)$/m);
   const maxLen = 60000;
   if (output.length > maxLen) {
@@ -50,6 +51,9 @@ module.exports = async ({ github, context, core }) => {
   if (summaryMatch) {
     lines.push(`**Summary:** ${summaryMatch[0]}`);
   }
+  if (failedChecks) {
+    lines.push('', '**Failed checks:**', failedChecks, '');
+  }
   lines.push(
     `**Commit:** ${appliedSha.slice(0, 7)}`,
     `**Trigger:** ${trigger}`,
@@ -64,3 +68,9 @@ module.exports = async ({ github, context, core }) => {
     owner, repo, issue_number: pull.number, body: lines.join('\n'),
   });
 };
+
+// The Markdown list report-checks.sh wrote, or '' when no check failed.
+function readFailedChecks() {
+  const path = process.env.CHECKS_FILE;
+  return path && fs.existsSync(path) ? fs.readFileSync(path, 'utf8').trim() : '';
+}

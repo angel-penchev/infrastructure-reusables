@@ -26,7 +26,7 @@ All of them pin this repository by tag.
 
 ```nix
 {
-  inputs.reusables.url = "github:angel-penchev/infrastructure-reusables/v0.10.0";
+  inputs.reusables.url = "github:angel-penchev/infrastructure-reusables/v0.11.0";
   inputs.nixpkgs.follows = "reusables/nixpkgs";
   # or: inputs.reusables.inputs.nixpkgs.follows = "nixpkgs";
 }
@@ -252,14 +252,14 @@ tofu apply -replace='module.<name>.terraform_data.installation'
 
 ```hcl
 module "installer" {
-  source     = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/installer-iso?ref=v0.10.0"
+  source     = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/installer-iso?ref=v0.11.0"
   flake_attr = "${abspath("${path.module}/../nixos")}#installer-iso"
   iso_name   = "qoax-installer"
   node_name  = "Servacho-Gosho"
 }
 
 module "k3s_server" {
-  source           = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/nixos-vm?ref=v0.10.0"
+  source           = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/nixos-vm?ref=v0.11.0"
   name             = "qoaxhack-prod-1"
   node_name        = "Servacho-Gosho"
   vm_id            = 10031
@@ -295,6 +295,19 @@ them.
 Plan and apply share the comment format, so a pull request's thread reads as
 plan, apply, plan. A failed plan or apply is posted first, then fails the job.
 
+**Failed check blocks.** A failed `check` block is only a warning, so OpenTofu
+goes on, and the warning is easy to miss in a long plan. After a successful
+plan or apply, both actions read the check results that OpenTofu records, from
+the saved plan or from the state (`actions/lib/report-checks.sh`, with
+`tofu show -json`). A failed plan or apply reports no checks, because it does
+not record this run's results. Each failed check gets a warning annotation on
+the run and a line under *Failed checks* at the top of the comment. With
+`fail_on_failed_checks: "true"`, the job then fails, after the plan or the
+apply has been posted, so that GitHub emails the person who started the run.
+`tofu-plan` saves the plan to `RUNNER_TEMP` for this. The saved plan holds the
+plan's values, secrets included, and the runner empties that directory after
+the job.
+
 ```yaml
 permissions:
   contents: read
@@ -309,16 +322,17 @@ jobs:
     runs-on: [self-hosted, qoax-community-management-plane]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.10.0
+      - uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.11.0
         with:
           sealed_hint: servacho-infrastructure unseals it every 30 minutes.
-      - uses: angel-penchev/infrastructure-reusables/actions/tofu-plan@v0.10.0
+      - uses: angel-penchev/infrastructure-reusables/actions/tofu-plan@v0.11.0
         with:
           vault_token: ${{ secrets.OPENBAO_TOKEN }}
 ```
 
 `tofu-apply` takes the same inputs, plus `branch` for a manual run of a branch
-or tag. `working_directory` (default `tofu`) selects the root module, and
+or tag. `fail_on_failed_checks` (default `"false"`) is described above.
+`working_directory` (default `tofu`) selects the root module, and
 `parallelism` (default 4) how many operations OpenTofu runs at once: each NixOS
 host or ISO a plan reads is a Nix evaluation of up to about 0.75 GB, so it
 bounds the plane's memory however many hosts the repository has.

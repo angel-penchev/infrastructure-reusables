@@ -3,6 +3,34 @@
 The changes in each release that a consumer must know about. The GitHub
 release of each tag has the same text.
 
+## v0.11.0
+
+### Features
+
+- `actions/tofu-plan` and `actions/tofu-apply` report each failed check
+  block. After a successful plan or apply, they read the check results that
+  OpenTofu records, from the saved plan or from the state. Each failed check
+  gets a warning annotation on the run, and a line under *Failed checks* at
+  the top of the pull request comment. Until now, a failed check was only a
+  warning in the middle of the output.
+- Both actions have the input `fail_on_failed_checks`, default `"false"`.
+  With `"true"`, a failed check fails the job after the plan or the apply has
+  been posted, so that GitHub emails the person who started the run.
+
+### Changes
+
+- `actions/tofu-plan` saves the plan (`-out`) to `RUNNER_TEMP` to read its
+  check results. The saved plan holds the plan's values, secrets included,
+  and the runner empties that directory after the job. The comment leaves
+  out OpenTofu's note on how to apply the saved plan.
+
+### Upgrading
+
+1. Move each pin to v0.11.0. Update the flake input alone
+   (`nix flake update reusables`), so nixpkgs stays where it is. A check
+   block that already fails now shows as a warning annotation.
+2. Optional: set `fail_on_failed_checks: "true"` on the apply jobs.
+
 ## v0.10.0
 
 ### Breaking
