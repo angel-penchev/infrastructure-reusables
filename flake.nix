@@ -53,8 +53,10 @@
           self.nixosModules.base
           self.nixosModules.management-plane
           self.nixosModules.proxmox-guest
+          self.nixosModules.wan-dns
           {
             networking.hostName = "example-management-plane";
+            servacho.wanDns.enable = true;
             servacho.managementPlane = {
               enable = true;
               network = exampleNetwork;
@@ -229,6 +231,8 @@
         k3s-node = ./nixos/modules/k3s-node.nix;
         # servacho.dockerHost.*: Docker for a Compose stack behind the shared ingress.
         docker-host = ./nixos/modules/docker-host.nix;
+        # servacho.wanDns.*: keeps the [follows-wan] Cloudflare records on the active WAN.
+        wan-dns = ./nixos/modules/wan-dns.nix;
         # The hardware and disk layout of a VM installed by tofu/modules/nixos-vm.
         proxmox-guest = {
           imports = [

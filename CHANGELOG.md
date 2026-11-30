@@ -3,6 +3,31 @@
 The changes in each release that a consumer must know about. The GitHub
 release of each tag has the same text.
 
+## v0.12.0
+
+### Features
+
+- `tofu/modules/cloudflare-dns`: every record of a consumer's Cloudflare
+  zones, from a map of records per zone, as
+  `cloudflare_dns_record.this["<zone>/<key>"]`. It also holds the records that
+  follow the home's active WAN (`follows_wan`, marked `[follows-wan]`), and it
+  writes what `wan-dns` reads in the plane's OpenBao: the zone IDs at
+  `secret/cloudflare-zones`, and the `wan-dns` policy.
+- `nixosModules.wan-dns` (`servacho.wanDns.enable`): every minute, moves each
+  marked A record to the address the plane reaches the internet from.
+
+### Upgrading
+
+1. Move each pin to v0.12.0. Update the flake input alone
+   (`nix flake update reusables`).
+2. Optional, for a repository with its own copy of the zone code: call
+   `cloudflare-dns` from the local DNS module. Add `moved` blocks from
+   `cloudflare_dns_record.this`, `cloudflare_dns_record.follows_wan`,
+   `vault_kv_secret_v2.cloudflare_zones` and `vault_policy.wan_dns` to their
+   addresses in the module. The plan must then show no change.
+3. Optional, on a plane that runs its own copy of `wan-dns`: import
+   `nixosModules.wan-dns` and set `servacho.wanDns.enable = true`.
+
 ## v0.11.0
 
 ### Features

@@ -23,6 +23,7 @@ All of them pin this repository by tag.
 | `nixosModules.docker-host` | `servacho.dockerHost.*`: Docker with Compose for a stack its owner runs by hand, reverse proxy included; an optional static address; the stack reachable from the LAN only on its ingress ports (`80`, `443`), and those only from the shared ingress |
 | `nixosModules.proxmox-guest` | The hardware and disko disk layout of a VM installed by `tofu/modules/nixos-vm`, data disks included (`servacho.proxmoxGuest.dataDisks`); brings disko with it |
 | `nixosModules.installer` | `servacho.installer.*`: the ISO `nixos-vm` boots VMs from |
+| `nixosModules.wan-dns` | `servacho.wanDns.*`: every minute, moves the `[follows-wan]` A records of `tofu/modules/cloudflare-dns` to the address the plane reaches the internet from (below) |
 
 ```nix
 {
@@ -204,8 +205,9 @@ period: `journalctl -k -g servacho-ssh-outside` or
 
 ## OpenTofu modules
 
-Both use the `bpg/proxmox` provider from the caller, through the Proxmox API
-only: the provider needs no SSH to the node.
+`installer-iso` and `nixos-vm` use the `bpg/proxmox` provider from the
+caller, through the Proxmox API only: the provider needs no SSH to the node.
+`cloudflare-dns` uses the caller's `cloudflare` and `vault` providers.
 
 `tofu/modules/installer-iso` builds the installer from a flake and uploads it
 to a Proxmox storage. Whenever its store path changes (a nixpkgs bump, a new
@@ -279,6 +281,50 @@ module "k3s_server" {
 
 The runner applying these needs Nix with flakes, `jq` and `ssh` on its path;
 `nixosModules.management-plane`'s runner has them.
+
+### Cloudflare DNS and wan-dns
+
+`tofu/modules/cloudflare-dns` holds every record of a consumer's Cloudflare
+zones. Each record becomes `cloudflare_dns_record.this["<zone>/<key>"]`.
+Write names in full and TXT contents as the API returns them, so that a plan
+of a live zone is empty. A record without `ttl` gets `default_ttl` (1, which
+is Cloudflare's automatic TTL).
+
+A record that points at the home goes in `follows_wan`. The module appends
+`[follows-wan]` to its comment, creates it on `wan_address`, and then ignores
+its address. The module also writes the two things that `wan-dns` reads in
+the plane's OpenBao:
+
+- `secret/cloudflare-zones`: the zone IDs. A zone-scoped token cannot list
+  zones.
+- the `wan-dns` policy: it reads `secret/cloudflare-zones` and
+  `secret/cloudflare`, and nothing else.
+
+`nixosModules.wan-dns` on the same plane runs every minute. It reads the
+Cloudflare token at `secret/cloudflare` (`api_token`, DNS Edit on the zones)
+and the zone IDs. It asks Cloudflare which address the plane comes from, and
+it PATCHes each marked A record that has a different address. A PATCH keeps
+the TTL and the comment. The unit reads OpenBao with a periodic token of the
+`wan-dns` policy, which you place by hand at `servacho.wanDns.tokenFile`.
+Until that file exists, the unit is skipped. While OpenBao is sealed, a run
+does nothing.
+
+```hcl
+module "dns" {
+  source      = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/cloudflare-dns?ref=v0.12.0"
+  zone_ids    = { "example.org" = "<zone id>" }
+  default_ttl = 3600
+  records = {
+    "example.org" = {
+      apex_mx = { type = "MX", name = "example.org", content = "smtp.google.com", priority = 1, comment = "Google Workspace receives mail." }
+    }
+  }
+  wan_address = "198.51.100.1"
+  follows_wan = {
+    "example.org/vpn" = { name = "vpn.example.org", ttl = 60, comment = "The WireGuard server." }
+  }
+}
+```
 
 ## GitHub Actions
 
