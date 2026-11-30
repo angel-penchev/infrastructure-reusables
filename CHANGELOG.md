@@ -15,6 +15,15 @@ release of each tag has the same text.
   `secret/cloudflare-zones`, and the `wan-dns` policy.
 - `nixosModules.wan-dns` (`servacho.wanDns.enable`): every minute, moves each
   marked A record to the address the plane reaches the internet from.
+- `servacho.network` (in `base`): a static address on the VM's NIC through
+  systemd-networkd, matched by name (`en*`) unless `match` says otherwise.
+  `managementPlane.network` and `dockerHost.network` now set it, and their
+  `.network` files do not change.
+- `servacho.ssh.requiredSources`: addresses that `servacho.ssh.sources` must
+  hold exactly unless it is `"any"`, such as the machine that deploys the
+  host. The evaluation stops when a list leaves one out.
+- `actions/check-pins`: fails when a consumer's pins of this repository name
+  different tags (the flake input, its lock, each `?ref=` and each `@ref`).
 
 ### Upgrading
 
@@ -27,6 +36,11 @@ release of each tag has the same text.
    addresses in the module. The plan must then show no change.
 3. Optional, on a plane that runs its own copy of `wan-dns`: import
    `nixosModules.wan-dns` and set `servacho.wanDns.enable = true`.
+4. Optional: replace a host's own `systemd.network` block with
+   `servacho.network`, a script that compares the pins with
+   `actions/check-pins`, and a module that asserts the deployer's address
+   with `servacho.ssh.requiredSources`. A host whose `.network` file stays
+   the same keeps its system.
 
 ## v0.11.0
 

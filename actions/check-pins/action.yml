@@ -1,0 +1,30 @@
+name: "infrastructure-reusables pins"
+description: >-
+  Fails when the consumer's pins of infrastructure-reusables name different
+  tags: the flake input, its lock, each OpenTofu module's ?ref= and each
+  action's @ref. A pull request that moves one pin without the others fails
+  here, before a plan mixes two releases.
+inputs:
+  flake_dir:
+    description: "The directory with flake.nix and flake.lock"
+    required: false
+    default: "nixos"
+  tofu_dir:
+    description: "The OpenTofu code to search for module sources"
+    required: false
+    default: "tofu"
+  workflows_dir:
+    description: "The workflows to search for this repository's actions"
+    required: false
+    default: ".github/workflows"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Compare the pins
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/check-pins.sh" "$FLAKE_DIR" "$TOFU_DIR" "$WORKFLOWS_DIR"'
+      env:
+        FLAKE_DIR: ${{ inputs.flake_dir }}
+        TOFU_DIR: ${{ inputs.tofu_dir }}
+        WORKFLOWS_DIR: ${{ inputs.workflows_dir }}

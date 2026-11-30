@@ -234,6 +234,18 @@ in
         on IPv6, and loopback always passes.
       '';
     };
+    requiredSources = mkOption {
+      type = types.listOf addressType;
+      default = [ ];
+      example = [ "192.0.2.15" ];
+      description = ''
+        Addresses that sources must hold exactly, unless sources is "any":
+        the machine that deploys the host over SSH. A list without it still
+        takes the deploy that brings the list, and after that no deploy
+        reaches the host. A CIDR that contains the address does not count,
+        so each list stays narrow.
+      '';
+    };
     logOnly = mkOption {
       type = types.bool;
       default = false;
@@ -319,6 +331,12 @@ in
           assertion = ssh.sources != null;
           message = ''servacho.ssh.sources is not set. Set it to the addresses that may reach sshd, or to "any" to keep sshd open to every source.'';
         }
+      ]
+      ++ map (address: {
+        assertion = !sshList || lib.elem address ssh.sources;
+        message = ''servacho.ssh.sources leaves out ${address}, which deploys ${config.networking.hostName} over SSH (servacho.ssh.requiredSources). Add "${address}" itself to the list, or set it to "any". A CIDR that holds the address does not count.'';
+      }) ssh.requiredSources
+      ++ [
         {
           assertion = !sshList || ssh.sources != [ ];
           message = "servacho.ssh.sources is an empty list. Only the Proxmox console would reach this host.";

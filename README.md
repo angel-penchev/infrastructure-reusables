@@ -17,7 +17,7 @@ All of them pin this repository by tag.
 
 | Output | What it is |
 |---|---|
-| `nixosModules.base` | What every VM shares: SSH by key only and only from the sources the host sets (`servacho.ssh`), an optional egress filter (`servacho.egress`), the QEMU guest agent, the nftables firewall, Nix housekeeping |
+| `nixosModules.base` | What every VM shares: SSH by key only and only from the sources the host sets (`servacho.ssh`, with `requiredSources` for the deployer), an optional egress filter (`servacho.egress`), an optional static address (`servacho.network`), the QEMU guest agent, the nftables firewall, Nix housekeeping |
 | `nixosModules.management-plane` | `servacho.managementPlane.*`: OpenTofu, OpenBao on loopback, an optional GitHub runner, an optional static address |
 | `nixosModules.k3s-node` | `servacho.k3s.*`: a k3s server or agent with its firewall, flannel's backend (VXLAN or WireGuard), kubelet image garbage collection, and Longhorn's host side |
 | `nixosModules.docker-host` | `servacho.dockerHost.*`: Docker with Compose for a stack its owner runs by hand, reverse proxy included; an optional static address; the stack reachable from the LAN only on its ingress ports (`80`, `443`), and those only from the shared ingress |
@@ -337,6 +337,7 @@ them.
 | `actions/openbao-unseal` | Unseals the plane's OpenBao with `unseal_keys`, or only checks the seal without them. A job that cannot read OpenBao fails here, with the reason |
 | `actions/tofu-plan` | `tofu init` and `plan`; on a pull request, posts the plan as a comment, replacing the last plan until an apply comes after it |
 | `actions/tofu-apply` | `tofu init` and `apply`; posts the outcome on the pull request the applied commit belongs to |
+| `actions/check-pins` | Fails when the consumer's pins of this repository name different tags: the flake input, its lock (`flake_dir`, default `nixos`), each OpenTofu module's `?ref=` (`tofu_dir`) and each action's `@ref` (`workflows_dir`). It needs GNU grep |
 
 Plan and apply share the comment format, so a pull request's thread reads as
 plan, apply, plan. A failed plan or apply is posted first, then fails the job.

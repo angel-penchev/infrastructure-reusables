@@ -33,6 +33,7 @@ let
     "servacho.ssh.sources is a list, but the NixOS firewall" = "firewall";
     "servacho.ssh.logOnly and servacho.egress add tables" = "nftables";
     "servacho.egress needs a static address" = "dhcp";
+    "servacho.ssh.sources leaves out" = "required";
   };
   failed =
     config:
@@ -179,6 +180,69 @@ let
     testAssertList = {
       expr = failed listHost;
       expected = [ ];
+    };
+    testAssertRequiredHeld = {
+      expr = failed (host [
+        list
+        { servacho.ssh.requiredSources = [ "10.0.10.15" ]; }
+      ]);
+      expected = [ ];
+    };
+    testAssertRequiredMissing = {
+      expr = failed (host [
+        list
+        { servacho.ssh.requiredSources = [ "10.0.10.16" ]; }
+      ]);
+      expected = [ "required" ];
+    };
+    testAssertRequiredInCidr = {
+      expr = failed (host [
+        list
+        { servacho.ssh.requiredSources = [ "192.0.2.5" ]; }
+      ]);
+      expected = [ "required" ];
+    };
+    testAssertRequiredAny = {
+      expr = failed (host [
+        any
+        { servacho.ssh.requiredSources = [ "10.0.10.16" ]; }
+      ]);
+      expected = [ ];
+    };
+    testNetwork = {
+      expr =
+        let
+          config = host [
+            any
+            {
+              servacho.network = {
+                address = "10.0.10.20";
+                prefixLength = 24;
+                gateway = "10.0.10.1";
+              };
+            }
+          ];
+          n = config.systemd.network.networks."10-lan";
+        in
+        {
+          inherit (n)
+            matchConfig
+            address
+            gateway
+            dns
+            ;
+          inherit (config.networking) useDHCP;
+        };
+      expected = {
+        matchConfig.Name = "en*";
+        address = [ "10.0.10.20/24" ];
+        gateway = [ "10.0.10.1" ];
+        dns = [
+          "1.1.1.1"
+          "1.0.0.1"
+        ];
+        useDHCP = false;
+      };
     };
     testAssertEmpty = {
       expr = failed (host [ { servacho.ssh.sources = [ ]; } ]);
