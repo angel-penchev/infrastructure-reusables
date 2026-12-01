@@ -33,7 +33,10 @@ let
   ) ''iifname "${nic}" tcp dport ${ports} ip saddr ${nftSet cfg.ingress.sources} accept'';
 in
 {
-  imports = [ ./firewall.nix ];
+  imports = [
+    ./firewall.nix
+    ./network.nix
+  ];
 
   options.servacho.dockerHost = {
     enable = mkEnableOption "a servacho Docker host";
@@ -145,15 +148,14 @@ in
       '';
     };
 
-    systemd.network = mkIf (cfg.network != null) {
-      enable = true;
-      networks."10-lan" = {
-        matchConfig.Name = nic;
-        address = [ "${cfg.network.address}/${toString cfg.network.prefixLength}" ];
-        gateway = [ cfg.network.gateway ];
-        dns = cfg.network.nameservers;
-      };
+    servacho.network = mkIf (cfg.network != null) {
+      inherit (cfg.network)
+        address
+        prefixLength
+        gateway
+        nameservers
+        ;
+      match.Name = nic;
     };
-    networking.useDHCP = mkIf (cfg.network != null) false;
   };
 }

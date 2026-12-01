@@ -17,16 +17,17 @@ All of them pin this repository by tag.
 
 | Output | What it is |
 |---|---|
-| `nixosModules.base` | What every VM shares: SSH by key only and only from the sources the host sets (`servacho.ssh`), an optional egress filter (`servacho.egress`), the QEMU guest agent, the nftables firewall, Nix housekeeping |
+| `nixosModules.base` | What every VM shares: SSH by key only and only from the sources the host sets (`servacho.ssh`, with `requiredSources` for the deployer), an optional egress filter (`servacho.egress`), an optional static address (`servacho.network`), the QEMU guest agent, the nftables firewall, Nix housekeeping |
 | `nixosModules.management-plane` | `servacho.managementPlane.*`: OpenTofu, OpenBao on loopback, an optional GitHub runner, an optional static address |
 | `nixosModules.k3s-node` | `servacho.k3s.*`: a k3s server or agent with its firewall, flannel's backend (VXLAN or WireGuard), kubelet image garbage collection, and Longhorn's host side |
 | `nixosModules.docker-host` | `servacho.dockerHost.*`: Docker with Compose for a stack its owner runs by hand, reverse proxy included; an optional static address; the stack reachable from the LAN only on its ingress ports (`80`, `443`), and those only from the shared ingress |
 | `nixosModules.proxmox-guest` | The hardware and disko disk layout of a VM installed by `tofu/modules/nixos-vm`, data disks included (`servacho.proxmoxGuest.dataDisks`); brings disko with it |
 | `nixosModules.installer` | `servacho.installer.*`: the ISO `nixos-vm` boots VMs from |
+| `nixosModules.wan-dns` | `servacho.wanDns.*`: every minute, moves the `[follows-wan]` A records of `tofu/modules/cloudflare-dns` to the address the plane reaches the internet from (below) |
 
 ```nix
 {
-  inputs.reusables.url = "github:angel-penchev/infrastructure-reusables/v0.11.0";
+  inputs.reusables.url = "github:angel-penchev/infrastructure-reusables/v0.12.0";
   inputs.nixpkgs.follows = "reusables/nixpkgs";
   # or: inputs.reusables.inputs.nixpkgs.follows = "nixpkgs";
 }
@@ -204,8 +205,9 @@ period: `journalctl -k -g servacho-ssh-outside` or
 
 ## OpenTofu modules
 
-Both use the `bpg/proxmox` provider from the caller, through the Proxmox API
-only: the provider needs no SSH to the node.
+`installer-iso` and `nixos-vm` use the `bpg/proxmox` provider from the
+caller, through the Proxmox API only: the provider needs no SSH to the node.
+`cloudflare-dns` uses the caller's `cloudflare` and `vault` providers.
 
 `tofu/modules/installer-iso` builds the installer from a flake and uploads it
 to a Proxmox storage. Whenever its store path changes (a nixpkgs bump, a new
@@ -252,14 +254,14 @@ tofu apply -replace='module.<name>.terraform_data.installation'
 
 ```hcl
 module "installer" {
-  source     = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/installer-iso?ref=v0.11.0"
+  source     = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/installer-iso?ref=v0.12.0"
   flake_attr = "${abspath("${path.module}/../nixos")}#installer-iso"
   iso_name   = "qoax-installer"
   node_name  = "Servacho-Gosho"
 }
 
 module "k3s_server" {
-  source           = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/nixos-vm?ref=v0.11.0"
+  source           = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/nixos-vm?ref=v0.12.0"
   name             = "qoaxhack-prod-1"
   node_name        = "Servacho-Gosho"
   vm_id            = 10031
@@ -280,6 +282,50 @@ module "k3s_server" {
 The runner applying these needs Nix with flakes, `jq` and `ssh` on its path;
 `nixosModules.management-plane`'s runner has them.
 
+### Cloudflare DNS and wan-dns
+
+`tofu/modules/cloudflare-dns` holds every record of a consumer's Cloudflare
+zones. Each record becomes `cloudflare_dns_record.this["<zone>/<key>"]`.
+Write names in full and TXT contents as the API returns them, so that a plan
+of a live zone is empty. A record without `ttl` gets `default_ttl` (1, which
+is Cloudflare's automatic TTL).
+
+A record that points at the home goes in `follows_wan`. The module appends
+`[follows-wan]` to its comment, creates it on `wan_address`, and then ignores
+its address. The module also writes the two things that `wan-dns` reads in
+the plane's OpenBao:
+
+- `secret/cloudflare-zones`: the zone IDs. A zone-scoped token cannot list
+  zones.
+- the `wan-dns` policy: it reads `secret/cloudflare-zones` and
+  `secret/cloudflare`, and nothing else.
+
+`nixosModules.wan-dns` on the same plane runs every minute. It reads the
+Cloudflare token at `secret/cloudflare` (`api_token`, DNS Edit on the zones)
+and the zone IDs. It asks Cloudflare which address the plane comes from, and
+it PATCHes each marked A record that has a different address. A PATCH keeps
+the TTL and the comment. The unit reads OpenBao with a periodic token of the
+`wan-dns` policy, which you place by hand at `servacho.wanDns.tokenFile`.
+Until that file exists, the unit is skipped. While OpenBao is sealed, a run
+does nothing.
+
+```hcl
+module "dns" {
+  source      = "github.com/angel-penchev/infrastructure-reusables//tofu/modules/cloudflare-dns?ref=v0.12.0"
+  zone_ids    = { "example.org" = "<zone id>" }
+  default_ttl = 3600
+  records = {
+    "example.org" = {
+      apex_mx = { type = "MX", name = "example.org", content = "smtp.google.com", priority = 1, comment = "Google Workspace receives mail." }
+    }
+  }
+  wan_address = "198.51.100.1"
+  follows_wan = {
+    "example.org/vpn" = { name = "vpn.example.org", ttl = 60, comment = "The WireGuard server." }
+  }
+}
+```
+
 ## GitHub Actions
 
 Composite actions for the workflows that run on a plane's runner. They need
@@ -291,6 +337,7 @@ them.
 | `actions/openbao-unseal` | Unseals the plane's OpenBao with `unseal_keys`, or only checks the seal without them. A job that cannot read OpenBao fails here, with the reason |
 | `actions/tofu-plan` | `tofu init` and `plan`; on a pull request, posts the plan as a comment, replacing the last plan until an apply comes after it |
 | `actions/tofu-apply` | `tofu init` and `apply`; posts the outcome on the pull request the applied commit belongs to |
+| `actions/check-pins` | Fails when the consumer's pins of this repository name different tags: the flake input, its lock (`flake_dir`, default `nixos`), each OpenTofu module's `?ref=` (`tofu_dir`) and each action's `@ref` (`workflows_dir`). It needs GNU grep |
 
 Plan and apply share the comment format, so a pull request's thread reads as
 plan, apply, plan. A failed plan or apply is posted first, then fails the job.
@@ -322,10 +369,11 @@ jobs:
     runs-on: [self-hosted, qoax-community-management-plane]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.11.0
+      - uses: angel-penchev/infrastructure-reusables/actions/check-pins@v0.12.0
+      - uses: angel-penchev/infrastructure-reusables/actions/openbao-unseal@v0.12.0
         with:
           sealed_hint: servacho-infrastructure unseals it every 30 minutes.
-      - uses: angel-penchev/infrastructure-reusables/actions/tofu-plan@v0.11.0
+      - uses: angel-penchev/infrastructure-reusables/actions/tofu-plan@v0.12.0
         with:
           vault_token: ${{ secrets.OPENBAO_TOKEN }}
 ```

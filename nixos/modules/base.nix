@@ -4,7 +4,10 @@
 # place without filling the disk.
 { pkgs, ... }:
 {
-  imports = [ ./firewall.nix ];
+  imports = [
+    ./firewall.nix
+    ./network.nix
+  ];
 
   services.qemuGuest.enable = true;
 

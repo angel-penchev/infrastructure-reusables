@@ -19,6 +19,8 @@ let
     ;
 in
 {
+  imports = [ ./network.nix ];
+
   options.servacho.managementPlane = {
     enable = mkEnableOption "a servacho management plane";
 
@@ -155,16 +157,15 @@ in
       };
     };
 
-    systemd.network = mkIf (cfg.network != null) {
-      enable = true;
-      networks."10-lan" = {
-        matchConfig.Type = "ether";
-        address = [ "${cfg.network.address}/${toString cfg.network.prefixLength}" ];
-        gateway = [ cfg.network.gateway ];
-        dns = cfg.network.nameservers;
-      };
+    servacho.network = mkIf (cfg.network != null) {
+      inherit (cfg.network)
+        address
+        prefixLength
+        gateway
+        nameservers
+        ;
+      match.Type = "ether";
     };
-    networking.useDHCP = mkIf (cfg.network != null) false;
 
     # Compressed swap in RAM: a burst of Nix evaluations in a plan slows down
     # instead of the OOM killer taking the runner, and with it the job.
