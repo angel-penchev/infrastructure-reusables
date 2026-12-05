@@ -290,6 +290,20 @@ Write names in full and TXT contents as the API returns them, so that a plan
 of a live zone is empty. A record without `ttl` gets `default_ttl` (1, which
 is Cloudflare's automatic TTL).
 
+A CAA record has `data` and no `content`:
+
+```hcl
+bitwarden_caa = {
+  type = "CAA"
+  name = "bitwarden.example.com"
+  data = { flags = 0, tag = "issue", value = "letsencrypt.org; accounturi=https://acme-v02.api.letsencrypt.org/acme/acct/1" }
+}
+```
+
+When Universal SSL is on, Cloudflare can add CAA records of its own for the
+certificate authorities that it uses. Read the name back with
+`dig CAA <name>` after the apply.
+
 A record that points at the home goes in `follows_wan`. The module appends
 `[follows-wan]` to its comment, creates it on `wan_address`, and then ignores
 its address. The module also writes the two things that `wan-dns` reads in

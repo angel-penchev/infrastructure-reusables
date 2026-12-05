@@ -3,6 +3,19 @@
 The changes in each release that a consumer must know about. The GitHub
 release of each tag has the same text.
 
+## v0.13.0
+
+### Features
+
+- `tofu/modules/cloudflare-dns`: CAA records. A record in `records` can have
+  `data` (`flags`, `tag`, `value`) in place of `content`. A CAA record must
+  have `data`, and every other record must have `content`.
+
+### Upgrading
+
+1. Move each pin to v0.13.0. Update the flake input alone
+   (`nix flake update reusables`). No other change is necessary.
+
 ## v0.12.0
 
 ### Features
