@@ -5,16 +5,32 @@ variable "zone_ids" {
 
 variable "records" {
   type = map(map(object({
-    type     = string
-    name     = string
-    content  = string
+    type    = string
+    name    = string
+    content = optional(string)
+    # A CAA record has data, not content.
+    data = optional(object({
+      flags = number
+      tag   = string
+      value = string
+    }))
     ttl      = optional(number)
     proxied  = optional(bool, false)
     priority = optional(number)
     comment  = optional(string)
   })))
   default     = {}
-  description = "Records by zone name, then by a key unique in the zone. Each becomes cloudflare_dns_record.this[\"<zone>/<key>\"]. Names in full, TXT contents as the API returns them, so a plan of a live zone is empty."
+  description = "Records by zone name, then by a key unique in the zone. Each becomes cloudflare_dns_record.this[\"<zone>/<key>\"]. Names in full, TXT contents as the API returns them, so a plan of a live zone is empty. A CAA record has data (flags, tag, value) and no content. Every other record has content and no data."
+
+  validation {
+    condition = alltrue(flatten([
+      for zone_map in values(var.records) : [
+        for r in values(zone_map) :
+        r.type == "CAA" ? (r.data != null && r.content == null) : (r.content != null && r.data == null)
+      ]
+    ]))
+    error_message = "A CAA record needs data and no content. Every other record needs content and no data."
+  }
 }
 
 variable "default_ttl" {
