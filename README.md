@@ -159,8 +159,8 @@ service, not root, which can delete the table.
 A refused TCP connection fails at once, or at the first retransmit of its SYN
 after about one second. The error is "No route to host" on IPv4 and
 "Permission denied" on IPv6. The filter also refuses a connection to a
-link-local IPv6 address, but the kernel does not tell the socket. So connect
-waits until its timeout. A connection that nat output sends to a refused
+link-local IPv6 address, but the kernel of NixOS 26.05 does not tell the
+socket. So connect waits there until its timeout. A connection that nat output sends to a refused
 address also waits until its timeout. Examples are a Kubernetes ClusterIP, or
 a port that Docker publishes on the host's own address. Postrouting judges
 these connections on their real destination, and drops them.
