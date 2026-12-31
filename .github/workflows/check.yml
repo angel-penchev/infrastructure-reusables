@@ -47,8 +47,8 @@ jobs:
           for script in "$rules"/*; do
             echo "::group::$(basename "$script")"
             sudo unshare --net sh -euc '
-              mkdir -p /var/lib/nftables
-              touch /var/lib/nftables/deletions.nft
+              mkdir -p /run/nftables
+              touch /run/nftables/deletions.nft
               "$1"
               "$1"
             ' sh "$(readlink -f "$script")"
