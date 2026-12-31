@@ -23,6 +23,12 @@ jobs:
         run: nix fmt -- --ci
       - name: Evaluate every check
         run: nix flake check --no-build
+      # For the consumers that still pin 26.05. Remove this step, and the
+      # branches for 26.05 in nixos/modules, when no consumer does.
+      - name: Evaluate every check on NixOS 26.05
+        run: |
+          nix flake check --no-build --no-write-lock-file \
+            --override-input nixpkgs github:NixOS/nixpkgs/nixos-26.05
       # checks.firewall-vm needs KVM and runs in its own job.
       - name: Build the example systems and the evaluation checks
         run: |
@@ -90,6 +96,8 @@ jobs:
             fi
           done
           exit $status
+      - name: Test check-nixpkgs
+        run: actions/check-nixpkgs/test.sh
 
   tofu:
     name: OpenTofu modules

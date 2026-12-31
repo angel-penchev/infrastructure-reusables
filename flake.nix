@@ -2,7 +2,7 @@
   description = "Reusable NixOS modules and installer for servacho's Proxmox VMs and the organisations' infrastructure";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     # Partitions a VM's disk when nixos-anywhere installs a host onto it.
     disko = {
       url = "github:nix-community/disko";

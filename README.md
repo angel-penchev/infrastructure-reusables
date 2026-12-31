@@ -352,6 +352,7 @@ them.
 | `actions/tofu-plan` | `tofu init` and `plan`; on a pull request, posts the plan as a comment, replacing the last plan until an apply comes after it |
 | `actions/tofu-apply` | `tofu init` and `apply`; posts the outcome on the pull request the applied commit belongs to |
 | `actions/check-pins` | Fails when the consumer's pins of this repository name different tags: the flake input, its lock (`flake_dir`, default `nixos`), each OpenTofu module's `?ref=` (`tofu_dir`) and each action's `@ref` (`workflows_dir`). It needs GNU grep |
+| `actions/check-nixpkgs` | Fails when a nixpkgs branch in `flake.lock` (`flake_dir`, default `nixos`) is more than `max_age_days` old (default 21), or when its release has less than `min_support_days` of security updates left (default 21). It does not check an input that pins a commit |
 
 Plan and apply share the comment format, so a pull request's thread reads as
 plan, apply, plan. A failed plan or apply is posted first, then fails the job.
@@ -423,7 +424,9 @@ and without the egress filter.
   It needs KVM, so CI runs it in its own job, and the job fails if
   `/dev/kvm` is not usable.
 
-CI also checks formatting and validates the OpenTofu modules. To run one
+CI also evaluates all checks on NixOS 26.05, for the consumers that still use
+it. It checks formatting, tests `actions/check-nixpkgs` and validates the
+OpenTofu modules. To run one
 check: `nix build -L .#checks.x86_64-linux.firewall-vm`.
 
 ## Commit messages

@@ -2,7 +2,7 @@
 # the deployment tooling on the management plane, the QEMU guest agent that
 # Proxmox and its backup jobs rely on, and a Nix setup that can be rebuilt in
 # place without filling the disk.
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 {
   imports = [
     ./firewall.nix
@@ -28,6 +28,9 @@
   # its own kube-proxy and flannel rules beside these.
   networking.firewall.enable = true;
   networking.nftables.enable = true;
+  # 26.11's default is "loose", which accepts a packet from an address that the
+  # host reaches through another interface.
+  networking.firewall.checkReversePath = lib.mkDefault "strict";
 
   time.timeZone = "UTC";
   i18n.defaultLocale = "en_US.UTF-8";
@@ -60,5 +63,16 @@
   documentation.nixos.enable = false;
 
   boot.tmp.cleanOnBoot = true;
-  services.journald.extraConfig = "SystemMaxUse=1G";
+  # 26.05 has no settings, and 26.11 no longer has extraConfig. 26.05 writes
+  # Storage=persistent itself.
+  services.journald =
+    if lib.versionAtLeast lib.trivial.release "26.11" then
+      {
+        settings.Journal = {
+          Storage = "persistent";
+          SystemMaxUse = "1G";
+        };
+      }
+    else
+      { extraConfig = "SystemMaxUse=1G"; };
 }

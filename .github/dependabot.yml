@@ -14,3 +14,13 @@ updates:
     # with scripts of their own.
     allow:
       - dependency-name: qoax-community/qoax-githooks
+  # Moves nixpkgs in flake.lock, and flake.nix to the next NixOS release. The
+  # checks then show which options a release removed, before a consumer moves.
+  - package-ecosystem: nix
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    allow:
+      - dependency-name: nixpkgs
