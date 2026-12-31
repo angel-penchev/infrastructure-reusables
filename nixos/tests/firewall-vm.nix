@@ -122,8 +122,8 @@ pkgs.testers.runNixOSTest (
           link_local = listed.succeed(
               "ip -6 -o addr show dev eth1 scope link | awk '{print $4}' | cut -d/ -f1"
           ).strip()
-          # Refused too. The kernel of 26.05 does not give the socket an
-          # ICMPv6 error for a link-local destination, so connect waits.
+          # Refused too. Some kernels do not give the socket an ICMPv6 error
+          # for a link-local destination, and then connect waits.
           assert connect(target, f"{link_local}%eth1", 80) in (1, 124)
 
       with subtest("nat output to the own address is judged after the rewrite"):
