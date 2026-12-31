@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Checks each input in a flake.lock that follows a branch of nixpkgs. An input
-# that names a commit is a deliberate pin and is not checked.
+# Checks each of the flake's own inputs that follows a branch of nixpkgs. An
+# input that names a commit is a deliberate pin and is not checked. Neither is
+# a nixpkgs that only another input uses.
 #
 # NixOS supports YY.05 until 31 December of that year and YY.11 until 30 June
 # of the next year. The script calculates the date from the branch name, so it
@@ -20,11 +21,14 @@ report=$(jq -r --argjson now "$now" --argjson maxAge "$max_age" --argjson minSup
   def supportEnd:
     capture("^nixos-(?<y>[0-9]{2})\\.(?<m>05|11)(-small)?$")
     | if .m == "05" then "20\(.y)-12-31" else "20\(.y | tonumber + 1)-06-30" end;
-  [ .nodes | to_entries[]
-    | select((.value.original.repo // "" | ascii_downcase) == "nixpkgs" and .value.original.ref != null)
+  . as $lock
+  | [ (.nodes[.root].inputs // {}) | to_entries[]
+    | select(.value | type == "string")
     | .key as $name
-    | .value.original.ref as $ref
-    | (($now - .value.locked.lastModified) | days) as $age
+    | $lock.nodes[.value]
+    | select((.original.repo // "" | ascii_downcase) == "nixpkgs" and .original.ref != null)
+    | .original.ref as $ref
+    | (($now - .locked.lastModified) | days) as $age
     | ([$ref | supportEnd][0]) as $end
     | "ok \($name): \($ref), \($age) days old, support ends \($end // "on an unknown date")",
       (select($age > $maxAge)
