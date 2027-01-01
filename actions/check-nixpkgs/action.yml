@@ -1,0 +1,29 @@
+name: "nixpkgs age and support"
+description: >-
+  Fails when a nixpkgs branch in flake.lock is old, or when its NixOS release
+  is near or past its last day of security updates. A lock that nobody moves
+  gets no security updates, even while NixOS still supports the release.
+inputs:
+  flake_dir:
+    description: "The directory with flake.lock"
+    required: false
+    default: "nixos"
+  max_age_days:
+    description: "The highest permitted age of the locked nixpkgs commit"
+    required: false
+    default: "21"
+  min_support_days:
+    description: "The lowest permitted number of days until the release's support ends"
+    required: false
+    default: "21"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Check the locked nixpkgs
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/check-nixpkgs.sh" "$FLAKE_DIR/flake.lock" "$MAX_AGE_DAYS" "$MIN_SUPPORT_DAYS"'
+      env:
+        FLAKE_DIR: ${{ inputs.flake_dir }}
+        MAX_AGE_DAYS: ${{ inputs.max_age_days }}
+        MIN_SUPPORT_DAYS: ${{ inputs.min_support_days }}

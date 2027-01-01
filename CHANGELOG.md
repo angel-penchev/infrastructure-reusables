@@ -3,6 +3,31 @@
 The changes in each release that a consumer must know about. The GitHub
 release of each tag has the same text.
 
+## v0.14.0
+
+### Features
+
+- The NixOS modules work on NixOS 26.11 and on 26.05. 26.11 removed
+  `services.journald.extraConfig`, which `base` used. On 26.05, no host
+  changes.
+- `base` sets `networking.firewall.checkReversePath` to `"strict"` as a
+  default, because the default of 26.11 is `"loose"`. `k3s-node` keeps
+  `"loose"`.
+- `actions/check-nixpkgs`: fails when the nixpkgs branch in a consumer's
+  `flake.lock` is more than 21 days old, or when its NixOS release has less
+  than 21 days of security updates left.
+- This repository's own `nixpkgs` is `nixos-26.11`. A consumer that takes
+  `nixpkgs` from `reusables/nixpkgs` moves to 26.11 with this release.
+
+### Upgrading
+
+1. Move each pin to v0.14.0. Update the flake input alone
+   (`nix flake update reusables`). On 26.05, no other change is necessary.
+2. Optional: move the consumer's `nixpkgs` to `nixos-26.11` in a separate
+   change. Move one host at a time if a host holds data. Read the NixOS
+   release notes first.
+3. Optional: run `actions/check-nixpkgs` on a schedule and on pull requests.
+
 ## v0.13.0
 
 ### Features
